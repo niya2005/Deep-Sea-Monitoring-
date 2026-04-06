@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OceanPulse – Deep Sea Monitoring Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Exo+2:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --deep: #020b18;
+    --abyss: #010810;
+    --mid: #041828;
+    --surface: #062035;
+    --glow-cyan: #00ffe7;
+    --glow-blue: #0af;
+    --glow-teal: #0cffc8;
+    --glow-soft: #00d4ff33;
+    --bio: #39ff9a;
+    --warning: #ff6b35;
+    --accent: #0ff;
+    --text: #b8e8ff;
+    --muted: #4a7a9b;
+    --card: rgba(4, 24, 40, 0.85);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--abyss);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    font-weight: 300;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* === ANIMATED OCEAN BACKGROUND === */
+  #bg-canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .depth-gradient {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, #063050 0%, #021525 35%, #010810 70%);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* === WAVE LAYERS === */
+  .waves-container {
+    position: fixed;
+    top: 0; left: 0; width: 100%;
+    height: 120px;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .wave {
+    position: absolute;
+    width: 200%;
+    height: 80px;
+    border-radius: 50%;
+    opacity: 0.12;
+    animation: waveMove linear infinite;
+  }
+  .wave-1 { top: -30px; background: var(--glow-cyan); animation-duration: 8s; }
+  .wave-2 { top: -15px; background: var(--glow-blue); animation-duration: 12s; animation-delay: -4s; }
+  .wave-3 { top: 5px; background: var(--glow-teal); animation-duration: 16s; animation-delay: -8s; opacity: 0.07; }
+  @keyframes waveMove {
+    0% { transform: translateX(-50%); }
+    100% { transform: translateX(0%); }
+  }
+
+  /* === LAYOUT === */
+  .wrapper {
+    position: relative;
+    z-index: 2;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 20px 40px;
+  }
+
+  /* === HEADER === */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 0 20px;
+    border-bottom: 1px solid rgba(0,255,231,0.12);
+    margin-bottom: 30px;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo-icon {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #0cffc8 0%, #005f80 60%, transparent 100%);
+    box-shadow: 0 0 20px #0cffc8aa, 0 0 40px #0cffc855;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    animation: logoBreath 3s ease-in-out infinite;
+  }
+  @keyframes logoBreath {
+    0%, 100% { box-shadow: 0 0 20px #0cffc8aa, 0 0 40px #0cffc855; }
+    50% { box-shadow: 0 0 30px #0cffc8cc, 0 0 60px #0cffc877; }
+  }
+  .logo-text h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--glow-cyan);
+    letter-spacing: 3px;
+    text-shadow: 0 0 15px var(--glow-cyan);
+  }
+  .logo-text p {
+    font-size: 0.65rem;
+    letter-spacing: 4px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .live-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border: 1px solid var(--glow-cyan);
+    border-radius: 20px;
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    color: var(--glow-cyan);
+    text-transform: uppercase;
+    background: rgba(0,255,231,0.05);
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--bio);
+    box-shadow: 0 0 8px var(--bio);
+    animation: blink 1.5s ease-in-out infinite;
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+  .clock {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.85rem;
+    color: var(--glow-blue);
+    letter-spacing: 2px;
+  }
+
+  /* === STAT STRIP === */
+  .stat-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-box {
+    background: var(--card);
+    border: 1px solid rgba(0,255,231,0.08);
+    border-radius: 10px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  .stat-box:hover { border-color: rgba(0,255,231,0.3); }
+  .stat-box::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--glow-cyan), transparent);
+    opacity: 0.5;
+  }
+  .stat-label {
+    font-size: 0.6rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .stat-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--glow-cyan);
+    text-shadow: 0 0 10px var(--glow-cyan);
+  }
+  .stat-unit {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-left: 4px;
+    font-family: 'Exo 2', sans-serif;
+    font-weight: 300;
+  }
+  .stat-change {
+    font-size: 0.65rem;
+    margin-top: 4px;
+    color: var(--bio);
+  }
+  .stat-change.down { color: var(--warning); }
+
+  /* === MAIN GRID === */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+
+  /* === CARDS === */
+  .card {
+    background: var(--card);
+    border: 1px solid rgba(0,255,231,0.08);
+    border-radius: 14px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    backdrop-filter: blur(8px);
+    transition: transform 0.3s, border-color 0.3s;
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(0,255,231,0.2);
+  }
+  .card-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--glow-cyan);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title .icon { font-size: 1rem; }
+
+  /* === DEPTH SONAR === */
+  .sonar-card { grid-column: 1; grid-row: 1 / 3; }
+  #sonar-canvas {
+    width: 100%;
+    height: 280px;
+    display: block;
+  }
+  .depth-readout {
+    margin-top: 14px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .depth-item {
+    text-align: center;
+  }
+  .depth-item .val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.1rem;
+    color: var(--glow-teal);
+    text-shadow: 0 0 8px var(--glow-teal);
+  }
+  .depth-item .lbl {
+    font-size: 0.58rem;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+
+  /* === TEMPERATURE CHART === */
+  .temp-card { grid-column: 2 / 4; grid-row: 1; }
+  .temp-card canvas { max-height: 180px; }
+
+  /* === SPECIES TRACKER === */
+  .species-card { grid-column: 2; grid-row: 2; }
+  .species-list { display: flex; flex-direction: column; gap: 10px; }
+  .species-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(0,255,231,0.04);
+    border: 1px solid rgba(0,255,231,0.07);
+    cursor: default;
+    transition: background 0.3s;
+  }
+  .species-row:hover { background: rgba(0,255,231,0.09); }
+  .species-name {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .species-depth {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .species-tag {
+    font-size: 0.6rem;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    text-transform: uppercase;
+  }
+  .tag-stable { background: rgba(57,255,154,0.15); color: var(--bio); border: 1px solid rgba(57,255,154,0.3); }
+  .tag-alert  { background: rgba(255,107,53,0.15);  color: var(--warning); border: 1px solid rgba(255,107,53,0.3); }
+  .tag-track  { background: rgba(0,170,255,0.15);   color: var(--glow-blue); border: 1px solid rgba(0,170,255,0.3); }
+
+  /* === TECTONIC === */
+  .tectonic-card { grid-column: 3; grid-row: 2; }
+  .quake-list { display: flex; flex-direction: column; gap: 9px; }
+  .quake-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: rgba(255,107,53,0.05);
+    border: 1px solid rgba(255,107,53,0.1);
+  }
+  .quake-mag {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--warning);
+    text-shadow: 0 0 8px var(--warning);
+    min-width: 36px;
+  }
+  .quake-info { flex: 1; }
+  .quake-loc { font-size: 0.75rem; font-weight: 500; }
+  .quake-meta { font-size: 0.6rem; color: var(--muted); margin-top: 2px; }
+  .quake-bar-wrap { width: 40px; }
+  .quake-bar {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--warning), #ff3300);
+    box-shadow: 0 0 5px var(--warning);
+  }
+
+  /* === BOTTOM ROW === */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 18px;
+  }
+
+  /* === CURRENT TRACKER === */
+  #current-canvas {
+    width: 100%;
+    height: 160px;
+    display: block;
+    border-radius: 8px;
+  }
+  .current-legend {
+    display: flex;
+    gap: 20px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+  .legend-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+  }
+
+  /* === O2 & SALINITY GAUGES === */
+  .gauges-card { }
+  .gauge-list { display: flex; flex-direction: column; gap: 14px; }
+  .gauge-row { }
+  .gauge-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .gauge-name { font-size: 0.7rem; color: var(--text); }
+  .gauge-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.75rem;
+    color: var(--glow-cyan);
+  }
+  .gauge-track {
+    height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .gauge-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 1.5s ease;
+    animation: gaugePulse 4s ease-in-out infinite;
+  }
+  @keyframes gaugePulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.75; }
+  }
+
+  /* === FOOTER === */
+  footer {
+    margin-top: 30px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(0,255,231,0.07);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  footer span { color: var(--glow-cyan); }
+
+  /* === SCROLLBAR === */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--abyss); }
+  ::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 3px; }
+
+  /* === RESPONSIVE === */
+  @media (max-width: 900px) {
+    .stat-strip { grid-template-columns: repeat(3, 1fr); }
+    .main-grid { grid-template-columns: 1fr 1fr; }
+    .sonar-card { grid-column: 1 / 3; grid-row: auto; }
+    .temp-card  { grid-column: 1 / 3; }
+    .species-card, .tectonic-card { grid-column: auto; }
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .stat-strip { grid-template-columns: repeat(2, 1fr); }
+    .main-grid { grid-template-columns: 1fr; }
+    .sonar-card, .temp-card, .species-card, .tectonic-card { grid-column: 1; }
+    header { flex-direction: column; gap: 12px; align-items: flex-start; }
+  }
+</style>
+</head>
+<body>
+
+<div class="depth-gradient"></div>
+<canvas id="bg-canvas"></canvas>
+
+<div class="waves-container">
+  <div class="wave wave-1"></div>
+  <div class="wave wave-2"></div>
+  <div class="wave wave-3"></div>
+</div>
+
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🌊</div>
+      <div class="logo-text">
+        <h1>OceanPulse</h1>
+        <p>Deep Sea Monitoring Dashboard</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        Live Feed
+      </div>
+      <div class="clock" id="clock">00:00:00 UTC</div>
+    </div>
+  </header>
+
+  <!-- STAT STRIP -->
+  <div class="stat-strip">
+    <div class="stat-box">
+      <div class="stat-label">Surface Temp</div>
+      <div class="stat-value" id="s-temp">18.4<span class="stat-unit">°C</span></div>
+      <div class="stat-change">▲ +0.3° from yesterday</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Current Depth</div>
+      <div class="stat-value" id="s-depth">3,842<span class="stat-unit">m</span></div>
+      <div class="stat-change">Hadal Zone</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Salinity</div>
+      <div class="stat-value" id="s-sal">34.7<span class="stat-unit">ppt</span></div>
+      <div class="stat-change">▼ Normal range</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Pressure</div>
+      <div class="stat-value" id="s-pres">382<span class="stat-unit">atm</span></div>
+      <div class="stat-change">Stable</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">Bioluminescence</div>
+      <div class="stat-value" id="s-bio" style="color:var(--bio);text-shadow:0 0 10px var(--bio)">HIGH</div>
+      <div class="stat-change" style="color:var(--bio)">▲ Active bloom</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- SONAR -->
+    <div class="card sonar-card">
+      <div class="card-title"><span class="icon">📡</span> Depth Sonar Scan</div>
+      <canvas id="sonar-canvas"></canvas>
+      <div class="depth-readout">
+        <div class="depth-item"><div class="val">3,842m</div><div class="lbl">Current</div></div>
+        <div class="depth-item"><div class="val">11,034m</div><div class="lbl">Max Depth</div></div>
+        <div class="depth-item"><div class="val">87%</div><div class="lbl">Signal</div></div>
+        <div class="depth-item"><div class="val">18:32</div><div class="lbl">Last Ping</div></div>
+      </div>
+    </div>
+
+    <!-- TEMP CHART -->
+    <div class="card temp-card">
+      <div class="card-title"><span class="icon">🌡️</span> Ocean Temperature Profile (°C by Depth)</div>
+      <canvas id="temp-chart"></canvas>
+    </div>
+
+    <!-- SPECIES -->
+    <div class="card species-card">
+      <div class="card-title"><span class="icon">🐠</span> Marine Species Tracker</div>
+      <div class="species-list">
+        <div class="species-row">
+          <div>
+            <div class="species-name">🦑 Giant Squid</div>
+            <div class="species-depth">900–1,200m · Pacific Basin</div>
+          </div>
+          <div class="species-tag tag-track">Tracking</div>
+        </div>
+        <div class="species-row">
+          <div>
+            <div class="species-name">🐋 Sperm Whale</div>
+            <div class="species-depth">200–1,000m · Dive detected</div>
+          </div>
+          <div class="species-tag tag-stable">Stable</div>
+        </div>
+        <div class="species-row">
+          <div>
+            <div class="species-name">🦈 Goblin Shark</div>
+            <div class="species-depth">1,300m · Anomalous path</div>
+          </div>
+          <div class="species-tag tag-alert">Alert</div>
+        </div>
+        <div class="species-row">
+          <div>
+            <div class="species-name">🪸 Deep Coral Colony</div>
+            <div class="species-depth">600m · Atlantic Ridge</div>
+          </div>
+          <div class="species-tag tag-stable">Stable</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TECTONIC -->
+    <div class="card tectonic-card">
+      <div class="card-title"><span class="icon">⚡</span> Seabed Tectonic Activity</div>
+      <div class="quake-list">
+        <div class="quake-row">
+          <div class="quake-mag">4.2</div>
+          <div class="quake-info">
+            <div class="quake-loc">Mid-Atlantic Ridge</div>
+            <div class="quake-meta">12 min ago · 2,400m depth</div>
+          </div>
+          <div class="quake-bar-wrap"><div class="quake-bar" style="width:75%"></div></div>
+        </div>
+        <div class="quake-row">
+          <div class="quake-mag">3.1</div>
+          <div class="quake-info">
+            <div class="quake-loc">Pacific Subduction Zone</div>
+            <div class="quake-meta">47 min ago · 1,800m depth</div>
+          </div>
+          <div class="quake-bar-wrap"><div class="quake-bar" style="width:52%"></div></div>
+        </div>
+        <div class="quake-row">
+          <div class="quake-mag">2.7</div>
+          <div class="quake-info">
+            <div class="quake-loc">Mariana Trench South</div>
+            <div class="quake-meta">2 hrs ago · 9,100m depth</div>
+          </div>
+          <div class="quake-bar-wrap"><div class="quake-bar" style="width:38%"></div></div>
+        </div>
+        <div class="quake-row">
+          <div class="quake-mag">5.8</div>
+          <div class="quake-info">
+            <div class="quake-loc">Indian Ocean Rift</div>
+            <div class="quake-meta">4 hrs ago · 3,500m depth</div>
+          </div>
+          <div class="quake-bar-wrap"><div class="quake-bar" style="width:95%"></div></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- BOTTOM ROW -->
+  <div class="bottom-grid">
+
+    <!-- CURRENT MAP -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🌀</span> Ocean Current Velocity (km/h)</div>
+      <canvas id="current-canvas"></canvas>
+      <div class="current-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#0cffc8"></div>North Atlantic Current</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#0af"></div>Pacific Gyre</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff6b35"></div>El Niño Anomaly</div>
+      </div>
+    </div>
+
+    <!-- GAUGES -->
+    <div class="card gauges-card">
+      <div class="card-title"><span class="icon">📊</span> Chemical Parameters</div>
+      <div class="gauge-list">
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">Dissolved O₂</div>
+            <div class="gauge-val">6.2 mg/L</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:62%;background:linear-gradient(90deg,#0cffc8,#00ffe7)"></div>
+          </div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">pH Level</div>
+            <div class="gauge-val">8.1</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:81%;background:linear-gradient(90deg,#0af,#0cffc8)"></div>
+          </div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">CO₂ Concentration</div>
+            <div class="gauge-val">412 ppm</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:74%;background:linear-gradient(90deg,#ff6b35,#ff9500)"></div>
+          </div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">Salinity</div>
+            <div class="gauge-val">34.7 ppt</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:55%;background:linear-gradient(90deg,#39ff9a,#0cffc8)"></div>
+          </div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">Turbidity</div>
+            <div class="gauge-val">3.4 NTU</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:30%;background:linear-gradient(90deg,#0af,#6af)"></div>
+          </div>
+        </div>
+        <div class="gauge-row">
+          <div class="gauge-header">
+            <div class="gauge-name">Bioluminescence Index</div>
+            <div class="gauge-val">8.9 / 10</div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill" style="width:89%;background:linear-gradient(90deg,#39ff9a,#00ffe7)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <div>OceanPulse v2.4.1 · Data sourced from IOC-UNESCO · NOAA Buoy Network · Argo Float Array</div>
+    <div>Monitoring Region: <span>Pacific–Atlantic Deep Sea Grid</span> · Probe ID: <span>DP-7792-X</span></div>
+  </footer>
+
+</div>
+
+<script>
+// === CLOCK ===
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getUTCHours()).padStart(2,'0');
+  const m = String(now.getUTCMinutes()).padStart(2,'0');
+  const s = String(now.getUTCSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s} UTC`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// === BIOLUMINESCENT PARTICLE BG ===
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+let particles = [];
+
+function resizeBg() {
+  bgCanvas.width = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+}
+resizeBg();
+window.addEventListener('resize', resizeBg);
+
+for (let i = 0; i < 120; i++) {
+  particles.push({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    r: Math.random() * 1.5 + 0.3,
+    alpha: Math.random() * 0.6 + 0.1,
+    speedX: (Math.random() - 0.5) * 0.3,
+    speedY: (Math.random() - 0.5) * 0.2,
+    hue: Math.random() > 0.5 ? '0,255,231' : '57,255,154',
+    phase: Math.random() * Math.PI * 2,
+    freq: 0.01 + Math.random() * 0.02
+  });
+}
+
+function animateBg(t) {
+  bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+  particles.forEach(p => {
+    p.phase += p.freq;
+    const a = p.alpha * (0.5 + 0.5 * Math.sin(p.phase));
+    bgCtx.beginPath();
+    bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    bgCtx.fillStyle = `rgba(${p.hue},${a})`;
+    bgCtx.shadowBlur = 6;
+    bgCtx.shadowColor = `rgba(${p.hue},0.5)`;
+    bgCtx.fill();
+    p.x += p.speedX;
+    p.y += p.speedY;
+    if (p.x < 0) p.x = bgCanvas.width;
+    if (p.x > bgCanvas.width) p.x = 0;
+    if (p.y < 0) p.y = bgCanvas.height;
+    if (p.y > bgCanvas.height) p.y = 0;
+  });
+  requestAnimationFrame(animateBg);
+}
+requestAnimationFrame(animateBg);
+
+// === SONAR CANVAS ===
+const sonarCanvas = document.getElementById('sonar-canvas');
+const sCtx = sonarCanvas.getContext('2d');
+sonarCanvas.width = sonarCanvas.offsetWidth * window.devicePixelRatio;
+sonarCanvas.height = 280 * window.devicePixelRatio;
+sCtx.scale(window.devicePixelRatio, window.devicePixelRatio);
+const sw = sonarCanvas.offsetWidth, sh = 280;
+const cx = sw / 2, cy = sh / 2;
+let sonarAngle = 0;
+
+// === SPECIES LINKED TO SONAR BLIPS ===
+// r = fraction of maxR (depth ring: 0.25=shallow, 0.95=deep)
+// angle = fixed position on radar
+// color coded by status: stable=bio, alert=warning, tracking=blue
+const speciesBlips = [
+  { name: '🐋 Sperm Whale',   depth: '200–1,000m', angle: 1.1,  r: 0.28, color: '57,255,154',  status: 'STABLE',   size: 5 },
+  { name: '🦑 Giant Squid',   depth: '900–1,200m', angle: 3.4,  r: 0.58, color: '0,170,255',   status: 'TRACKING', size: 4 },
+  { name: '🦈 Goblin Shark',  depth: '1,300m',     angle: 5.1,  r: 0.68, color: '255,107,53',  status: 'ALERT',    size: 4 },
+  { name: '🪸 Deep Coral',    depth: '600m',       angle: 2.2,  r: 0.42, color: '57,255,154',  status: 'STABLE',   size: 6 },
+];
+
+// Depth ring labels: ring 1=500m, 2=2000m, 3=6000m, 4=11000m
+const ringLabels = ['500m', '2,000m', '6,000m', '11,034m'];
+
+// tooltip state
+let activeSpecies = null;
+let tooltipAlpha = 0;
+
+function drawSonar() {
+  sCtx.clearRect(0, 0, sw, sh);
+  const maxR = Math.min(sw, sh) / 2 - 14;
+
+  // depth rings with labels
+  for (let i = 1; i <= 4; i++) {
+    const r = (maxR / 4) * i;
+    sCtx.beginPath();
+    sCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    sCtx.strokeStyle = `rgba(0,255,231,${0.05 + 0.03 * i})`;
+    sCtx.lineWidth = 1;
+    sCtx.stroke();
+    // ring depth label
+    sCtx.fillStyle = 'rgba(0,255,231,0.25)';
+    sCtx.font = `${9 / window.devicePixelRatio * window.devicePixelRatio}px Exo 2`;
+    sCtx.font = '9px Exo 2';
+    sCtx.fillText(ringLabels[i-1], cx + r + 3, cy - 3);
+  }
+
+  // cross-hairs
+  sCtx.strokeStyle = 'rgba(0,255,231,0.07)';
+  sCtx.setLineDash([4, 6]);
+  sCtx.beginPath(); sCtx.moveTo(cx - maxR, cy); sCtx.lineTo(cx + maxR, cy); sCtx.stroke();
+  sCtx.beginPath(); sCtx.moveTo(cx, cy - maxR); sCtx.lineTo(cx, cy + maxR); sCtx.stroke();
+  sCtx.setLineDash([]);
+
+  // sweep arm + trailing glow
+  sCtx.save();
+  sCtx.translate(cx, cy);
+  sCtx.rotate(sonarAngle);
+  // trailing fade arc
+  const trailGrad = sCtx.createConicalGradient
+    ? sCtx.createConicalGradient(0, 0, 0)
+    : null;
+  // fallback: draw arc wedge
+  const wedge = sCtx.createLinearGradient(0, -maxR * 0.3, maxR, 0);
+  wedge.addColorStop(0, 'rgba(0,255,231,0.18)');
+  wedge.addColorStop(1, 'rgba(0,255,231,0)');
+  sCtx.beginPath();
+  sCtx.moveTo(0, 0);
+  sCtx.arc(0, 0, maxR, -0.55, 0.02);
+  sCtx.fillStyle = wedge;
+  sCtx.fill();
+  // sweep arm line
+  sCtx.beginPath();
+  sCtx.moveTo(0, 0);
+  sCtx.lineTo(maxR, 0);
+  sCtx.strokeStyle = 'rgba(0,255,231,0.7)';
+  sCtx.lineWidth = 1.5;
+  sCtx.stroke();
+  sCtx.restore();
+
+  // === SPECIES BLIPS ===
+  speciesBlips.forEach(b => {
+    const bx = cx + Math.cos(b.angle) * b.r * maxR;
+    const by = cy + Math.sin(b.angle) * b.r * maxR;
+
+    // how recently did sweep pass over this blip?
+    const diff = ((sonarAngle - b.angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const sweepFade = diff < 2.2 ? Math.max(0, 1 - diff / 2.2) : 0;
+
+    // base persistent glow (dimmer) + sweep burst
+    const baseAlpha = b.status === 'ALERT' ? 0.5 : 0.3;
+    const blipAlpha = Math.max(baseAlpha, sweepFade);
+
+    // outer ring pulse for alert
+    if (b.status === 'ALERT') {
+      const pulse = 0.4 + 0.3 * Math.sin(Date.now() * 0.005);
+      sCtx.beginPath();
+      sCtx.arc(bx, by, b.size + 5 + 3 * Math.sin(Date.now() * 0.004), 0, Math.PI * 2);
+      sCtx.strokeStyle = `rgba(${b.color},${pulse * 0.6})`;
+      sCtx.lineWidth = 1;
+      sCtx.stroke();
+    }
+
+    // blip dot
+    sCtx.beginPath();
+    sCtx.arc(bx, by, b.size, 0, Math.PI * 2);
+    sCtx.fillStyle = `rgba(${b.color},${blipAlpha})`;
+    sCtx.shadowBlur = sweepFade > 0.1 ? 16 : 6;
+    sCtx.shadowColor = `rgba(${b.color},0.9)`;
+    sCtx.fill();
+    sCtx.shadowBlur = 0;
+
+    // species name label — shows on sweep hit
+    if (sweepFade > 0.15) {
+      sCtx.save();
+      sCtx.globalAlpha = sweepFade;
+      // label background
+      const label = b.name;
+      sCtx.font = 'bold 10px Exo 2';
+      const tw = sCtx.measureText(label).width;
+      const lx = bx + b.size + 5;
+      const ly = by - 6;
+      sCtx.fillStyle = 'rgba(1,8,16,0.75)';
+      sCtx.fillRect(lx - 2, ly - 11, tw + 8, 16);
+      sCtx.fillStyle = `rgba(${b.color},1)`;
+      sCtx.fillText(label, lx + 2, ly);
+      // depth sub-label
+      sCtx.font = '8px Exo 2';
+      sCtx.fillStyle = `rgba(${b.color},0.7)`;
+      sCtx.fillText(b.depth, lx + 2, ly + 10);
+      sCtx.restore();
+    }
+  });
+
+  // center probe dot
+  sCtx.beginPath();
+  sCtx.arc(cx, cy, 5, 0, Math.PI * 2);
+  sCtx.fillStyle = 'rgba(0,255,231,0.9)';
+  sCtx.shadowBlur = 10;
+  sCtx.shadowColor = 'rgba(0,255,231,0.8)';
+  sCtx.fill();
+  sCtx.shadowBlur = 0;
+
+  // probe label
+  sCtx.font = '8px Exo 2';
+  sCtx.fillStyle = 'rgba(0,255,231,0.5)';
+  sCtx.fillText('PROBE DP-7792', cx + 8, cy + 4);
+
+  sonarAngle += 0.025;
+  requestAnimationFrame(drawSonar);
+}
+drawSonar();
+
+// === TEMPERATURE CHART ===
+const tempCtx = document.getElementById('temp-chart').getContext('2d');
+new Chart(tempCtx, {
+  type: 'line',
+  data: {
+    labels: ['0m','100m','250m','500m','750m','1000m','2000m','3000m','4000m'],
+    datasets: [{
+      label: 'Temperature °C',
+      data: [18.4, 14.2, 10.8, 6.3, 4.1, 3.2, 2.1, 1.8, 1.6],
+      borderColor: '#0cffc8',
+      backgroundColor: 'rgba(12,255,200,0.08)',
+      borderWidth: 2,
+      pointBackgroundColor: '#0cffc8',
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      tension: 0.4,
+      fill: true,
+    }, {
+      label: 'Historical Avg',
+      data: [17.1, 13.0, 9.9, 5.8, 3.9, 3.0, 2.0, 1.7, 1.5],
+      borderColor: 'rgba(0,170,255,0.5)',
+      borderWidth: 1.5,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      tension: 0.4,
+      fill: false,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        labels: { color: '#4a7a9b', font: { size: 10, family: 'Exo 2' }, boxWidth: 20 }
+      }
+    },
+    scales: {
+      x: {
+        ticks: { color: '#4a7a9b', font: { size: 10 } },
+        grid: { color: 'rgba(0,255,231,0.05)' }
+      },
+      y: {
+        ticks: { color: '#4a7a9b', font: { size: 10 } },
+        grid: { color: 'rgba(0,255,231,0.05)' }
+      }
+    }
+  }
+});
+
+// === CURRENT VELOCITY CHART ===
+const currCtx = document.getElementById('current-canvas').getContext('2d');
+const labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+new Chart(currCtx, {
+  type: 'line',
+  data: {
+    labels,
+    datasets: [
+      {
+        label: 'North Atlantic',
+        data: [4.2,4.5,5.1,5.8,6.2,6.4,6.1,5.9,5.3,4.9,4.4,4.1],
+        borderColor: '#0cffc8',
+        backgroundColor: 'rgba(12,255,200,0.07)',
+        borderWidth: 2,
+        pointRadius: 2,
+        tension: 0.4,
+        fill: true,
+      },
+      {
+        label: 'Pacific Gyre',
+        data: [2.8,3.1,3.4,3.2,2.9,2.7,3.0,3.3,3.6,3.4,3.1,2.9],
+        borderColor: '#0af',
+        backgroundColor: 'rgba(0,170,255,0.05)',
+        borderWidth: 2,
+        pointRadius: 2,
+        tension: 0.4,
+        fill: false,
+      },
+      {
+        label: 'El Niño',
+        data: [1.1,1.3,2.1,2.8,3.5,4.2,4.8,4.5,3.9,3.1,2.2,1.5],
+        borderColor: '#ff6b35',
+        borderWidth: 2,
+        pointRadius: 2,
+        tension: 0.4,
+        fill: false,
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { color: '#4a7a9b', font: { size: 10 } }, grid: { color: 'rgba(0,255,231,0.05)' } },
+      y: { ticks: { color: '#4a7a9b', font: { size: 10 } }, grid: { color: 'rgba(0,255,231,0.05)' } }
+    }
+  }
+});
+
+// === LIVE STAT FLUCTUATION ===
+function jitter(val, range) {
+  return (val + (Math.random() - 0.5) * range).toFixed(1);
+}
+setInterval(() => {
+  document.getElementById('s-temp').innerHTML = jitter(18.4, 0.4) + '<span class="stat-unit">°C</span>';
+  document.getElementById('s-sal').innerHTML = jitter(34.7, 0.2) + '<span class="stat-unit">ppt</span>';
+  document.getElementById('s-pres').innerHTML = Math.round(382 + (Math.random() - 0.5) * 3) + '<span class="stat-unit">atm</span>';
+}, 4000);
+</script>
+</body>
+</html>
